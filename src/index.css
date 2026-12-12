@@ -1,0 +1,29 @@
+@import "tailwindcss";
+
+@layer base {
+  html {
+    background-color: #faf9f6;
+    color: #18181b;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-serif-editorial {
+    font-family: Georgia, 'Times New Roman', Times, serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.checker-bg {
+  background-color: #f4f1ea;
+  background-image:
+    linear-gradient(45deg, #ebe6dc 25%, transparent 25%),
+    linear-gradient(-45deg, #ebe6dc 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #ebe6dc 75%),
+    linear-gradient(-45deg, transparent 75%, #ebe6dc 75%);
+  background-size: 20px 20px;
+  background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+}
