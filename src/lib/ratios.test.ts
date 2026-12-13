@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   RATIO_PRESETS,
+  assessFrameSizes,
   assessPrintDpi,
   buildRatioFileName,
   defaultAdjustment,
+  getExportPixelSize,
   getTargetPixelSize,
 } from './ratios';
 import { readJpegDpi, setJpegDpi } from './jpegDpi';
@@ -36,6 +38,27 @@ describe('ratios and 300 DPI math', () => {
     expect(buildRatioFileName('My Botanical Print!!', iso, 'portrait')).toBe(
       'My_Botanical_Print_ISO-A_Portrait_300DPI.jpg'
     );
+  });
+
+  it('computes per-frame sharpness pills and prevents upscaling when enabled', () => {
+    const p2x3 = RATIO_PRESETS.find((r) => r.id === '2x3')!;
+    const frames = assessFrameSizes(3600, 4800, p2x3, 'portrait', defaultAdjustment());
+    const f4x6 = frames.find((f) => f.sizeLabel.startsWith('4×6'))!;
+    const f24x36 = frames.find((f) => f.sizeLabel.startsWith('24×36'))!;
+    expect(f4x6.effectiveDpi).toBeGreaterThanOrEqual(300);
+    expect(f4x6.tier).toBe('crisp');
+    expect(f24x36.effectiveDpi).toBe(133);
+    expect(f24x36.tier).toBe('low');
+
+    const capped = getExportPixelSize(3600, 4800, p2x3, 'portrait', defaultAdjustment(), true, 300);
+    expect(capped.wasCapped).toBe(true);
+    expect(capped.width).toBe(3200);
+    expect(capped.height).toBe(4800);
+
+    const uncapped = getExportPixelSize(3600, 4800, p2x3, 'portrait', defaultAdjustment(), false, 300);
+    expect(uncapped.wasCapped).toBe(false);
+    expect(uncapped.width).toBe(7200);
+    expect(uncapped.height).toBe(10800);
   });
 });
 

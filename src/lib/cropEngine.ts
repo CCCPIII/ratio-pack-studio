@@ -1,7 +1,7 @@
 import { setJpegDpi } from './jpegDpi';
 import {
+  getExportPixelSize,
   getOrientedAspect,
-  getTargetPixelSize,
   type CropAdjustment,
   type Orientation,
   type RatioPreset,
@@ -15,6 +15,7 @@ export interface RenderExportOptions {
   dpi?: number;
   quality?: number;
   matColor?: string;
+  preventUpscale?: boolean;
 }
 
 /**
@@ -30,9 +31,20 @@ export async function renderRatioJpegBytes(options: RenderExportOptions): Promis
     dpi = 300,
     quality = 0.94,
     matColor = '#FFFFFF',
+    preventUpscale = true,
   } = options;
 
-  const { width: outW, height: outH } = getTargetPixelSize(preset, orientation, dpi);
+  const srcW = image.naturalWidth || image.width;
+  const srcH = image.naturalHeight || image.height;
+  const { width: outW, height: outH } = getExportPixelSize(
+    srcW,
+    srcH,
+    preset,
+    orientation,
+    adjustment,
+    preventUpscale,
+    dpi
+  );
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;

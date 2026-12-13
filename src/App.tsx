@@ -66,9 +66,15 @@ export function resolvePageRoute(pathname: string): PageRoute {
   return 'not-found';
 }
 
-export default function App() {
-  const attrPage = document.documentElement.dataset.page as PageRoute | undefined;
-  const route = attrPage || resolvePageRoute(window.location.pathname);
+export default function App({ initialRoute }: { initialRoute?: PageRoute } = {}) {
+  const attrPage =
+    typeof document !== 'undefined'
+      ? (document.documentElement.dataset.page as PageRoute | undefined)
+      : undefined;
+  const route =
+    initialRoute ||
+    attrPage ||
+    (typeof window !== 'undefined' ? resolvePageRoute(window.location.pathname) : 'home');
 
   if (route === 'guide') return <GuidePage />;
   if (route === 'faq') return <FaqPage />;

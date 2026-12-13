@@ -16,9 +16,11 @@ import {
 } from 'lucide-react';
 import {
   RATIO_PRESETS,
+  assessFrameSizes,
   assessPrintDpi,
   buildRatioFileName,
   defaultAdjustment,
+  getExportPixelSize,
   getOrientedAspect,
   type CropAdjustment,
   type FitMode,
@@ -69,6 +71,8 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
   const [shopName, setShopName] = useState<string>('Atelier Prints');
   const [filePrefix, setFilePrefix] = useState<string>('Solstice_Print');
   const [jpegQuality, setJpegQuality] = useState<number>(0.94);
+  const [preventUpscale, setPreventUpscale] = useState<boolean>(true);
+  const [lastZipBytes, setLastZipBytes] = useState<number | null>(null);
   const [busyMessage, setBusyMessage] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -234,6 +238,30 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
     );
   }, [artwork, activePreset, orientation, activeAdjustment]);
 
+  const activeFrameSizes = useMemo(() => {
+    if (!artwork) return null;
+    return assessFrameSizes(
+      artwork.width,
+      artwork.height,
+      activePreset,
+      orientation,
+      activeAdjustment
+    );
+  }, [artwork, activePreset, orientation, activeAdjustment]);
+
+  const activeExportSize = useMemo(() => {
+    if (!artwork) return null;
+    return getExportPixelSize(
+      artwork.width,
+      artwork.height,
+      activePreset,
+      orientation,
+      activeAdjustment,
+      preventUpscale,
+      300
+    );
+  }, [artwork, activePreset, orientation, activeAdjustment, preventUpscale]);
+
   const selectedPresets = useMemo(
     () => RATIO_PRESETS.filter((r) => selectedIds.includes(r.id)),
     [selectedIds]
@@ -251,6 +279,7 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
         adjustment: activeAdjustment,
         dpi: 300,
         quality: jpegQuality,
+        preventUpscale,
       });
       const copy = new Uint8Array(bytes.byteLength);
       copy.set(bytes);
@@ -285,6 +314,7 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
           adjustment: adj,
           dpi: 300,
           quality: jpegQuality,
+          preventUpscale,
         });
         entries.push({
           name: buildRatioFileName(filePrefix, preset, orientation, 'jpeg'),
@@ -320,10 +350,12 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
 
       setBusyMessage('Packaging ZIP archive...');
       const zipBlob = buildZipBlob(entries);
+      setLastZipBytes(zipBlob.size);
       const zipName = `${filePrefix}_Etsy_300DPI_Print_Pack.zip`;
       triggerDownload(zipBlob, zipName);
+      const mbStr = (zipBlob.size / (1024 * 1024)).toFixed(2);
       setStatusMessage(
-        `Downloaded ${zipName} (${entries.length} files, all 300 DPI JFIF tagged).`
+        `Downloaded ${zipName} (${entries.length} files, ${mbStr} MB, all 300 DPI JFIF tagged).`
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'ZIP export failed');
@@ -576,6 +608,33 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                 );
               })}
             </div>
+
+            {activeFrameSizes && activeFrameSizes.length > 0 && (
+              <div className="mt-4 border-t border-zinc-100 pt-3">
+                <div className="mb-2 text-xs font-semibold text-zinc-600">
+                  Per-Frame Print Sharpness Breakdown ({activePreset.label}):
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeFrameSizes.map((fs) => (
+                    <span
+                      key={fs.sizeLabel}
+                      className={`tabular-nums inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                        fs.tier === 'crisp'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : fs.tier === 'good'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-red-200 bg-red-50 text-red-800'
+                      }`}
+                    >
+                      <span>{fs.sizeLabel}</span>
+                      <span className="opacity-80">
+                        ({fs.effectiveDpi >= 300 ? '300+ DPI ✓' : `${fs.effectiveDpi} DPI`})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Export Settings & Actions */}
@@ -585,7 +644,17 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
             </h2>
 
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block text-xs font-medium text-zinc-700">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+              <input
+                type="checkbox"
+                checked={preventUpscale}
+                onChange={(e) => setPreventUpscale(e.target.checked)}
+                className="h-4 w-4 accent-[#C84B31]"
+              />
+              <span>Prevent Upscaling (keep native sharpness, smaller ZIP)</span>
+            </label>
+
+            <label className="block text-xs font-medium text-zinc-700">
                 ZIP File Prefix
                 <input
                   type="text"
@@ -594,7 +663,17 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                   className="mt-1 w-full rounded-md border border-zinc-300 px-2.5 py-1.5 text-sm text-zinc-900 focus:border-[#C84B31] focus:outline-none"
                 />
               </label>
-              <label className="block text-xs font-medium text-zinc-700">
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+              <input
+                type="checkbox"
+                checked={preventUpscale}
+                onChange={(e) => setPreventUpscale(e.target.checked)}
+                className="h-4 w-4 accent-[#C84B31]"
+              />
+              <span>Prevent Upscaling (keep native sharpness, smaller ZIP)</span>
+            </label>
+
+            <label className="block text-xs font-medium text-zinc-700">
                 Shop Name (on Guide)
                 <input
                   type="text"
@@ -624,6 +703,16 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                 <span>Preview Guide</span>
               </button>
             </div>
+
+            <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-zinc-700">
+              <input
+                type="checkbox"
+                checked={preventUpscale}
+                onChange={(e) => setPreventUpscale(e.target.checked)}
+                className="h-4 w-4 accent-[#C84B31]"
+              />
+              <span>Prevent Upscaling (keep native sharpness, smaller ZIP)</span>
+            </label>
 
             <label className="block text-xs font-medium text-zinc-700">
               <div className="flex justify-between">
@@ -663,6 +752,20 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                 <span>Only {activePreset.shortCode}</span>
               </button>
             </div>
+
+            {lastZipBytes !== null && (
+              <div
+                className={`tabular-nums rounded-lg border px-3 py-2 text-xs font-semibold ${
+                  lastZipBytes <= 20 * 1024 * 1024
+                    ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                    : 'border-amber-200 bg-amber-50 text-amber-900'
+                }`}
+              >
+                {lastZipBytes <= 20 * 1024 * 1024
+                  ? `${(lastZipBytes / (1024 * 1024)).toFixed(2)} MB / 20 MB Etsy Limit • Ready to Upload`
+                  : `${(lastZipBytes / (1024 * 1024)).toFixed(2)} MB exceeds Etsy's 20 MB per-file cap — lower JPEG quality or split ratios into 2 ZIPs.`}
+              </div>
+            )}
 
             {busyMessage && (
               <div className="rounded-md bg-zinc-100 px-3 py-2 text-xs font-medium text-zinc-700">
@@ -796,6 +899,33 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                 <span>Reset Framing</span>
               </button>
             </div>
+
+            {activeFrameSizes && activeFrameSizes.length > 0 && (
+              <div className="mt-4 border-t border-zinc-100 pt-3">
+                <div className="mb-2 text-xs font-semibold text-zinc-600">
+                  Per-Frame Print Sharpness Breakdown ({activePreset.label}):
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeFrameSizes.map((fs) => (
+                    <span
+                      key={fs.sizeLabel}
+                      className={`tabular-nums inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                        fs.tier === 'crisp'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : fs.tier === 'good'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-red-200 bg-red-50 text-red-800'
+                      }`}
+                    >
+                      <span>{fs.sizeLabel}</span>
+                      <span className="opacity-80">
+                        ({fs.effectiveDpi >= 300 ? '300+ DPI ✓' : `${fs.effectiveDpi} DPI`})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           {/* DPI & Print Spec Diagnostics Card */}
@@ -828,10 +958,12 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
 
             <div className="mt-4 grid gap-3 sm:grid-cols-3">
               <div className="rounded-lg bg-[#FAF9F6] p-3 border border-zinc-200/80">
-                <div className="text-xs text-zinc-500">Export Pixel Size (300 DPI)</div>
+                <div className="text-xs text-zinc-500">
+                  Export Pixel Size ({activeExportSize?.wasCapped ? 'Native Cap' : '300 DPI'})
+                </div>
                 <div className="tabular-nums mt-1 text-sm font-bold text-zinc-900">
-                  {activeAssessment
-                    ? `${activeAssessment.targetWidthPx} × ${activeAssessment.targetHeightPx} px`
+                  {activeExportSize
+                    ? `${activeExportSize.width} × ${activeExportSize.height} px`
                     : `${Math.round(
                         (orientation === 'portrait'
                           ? activePreset.targetInches[0]
@@ -858,6 +990,33 @@ export function StudioWorkbench({ config }: { config: StudioInitialConfig }) {
                 </div>
               </div>
             </div>
+
+            {activeFrameSizes && activeFrameSizes.length > 0 && (
+              <div className="mt-4 border-t border-zinc-100 pt-3">
+                <div className="mb-2 text-xs font-semibold text-zinc-600">
+                  Per-Frame Print Sharpness Breakdown ({activePreset.label}):
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeFrameSizes.map((fs) => (
+                    <span
+                      key={fs.sizeLabel}
+                      className={`tabular-nums inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                        fs.tier === 'crisp'
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : fs.tier === 'good'
+                            ? 'border-amber-200 bg-amber-50 text-amber-800'
+                            : 'border-red-200 bg-red-50 text-red-800'
+                      }`}
+                    >
+                      <span>{fs.sizeLabel}</span>
+                      <span className="opacity-80">
+                        ({fs.effectiveDpi >= 300 ? '300+ DPI ✓' : `${fs.effectiveDpi} DPI`})
+                      </span>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -138,6 +138,101 @@ export interface DpiAssessment {
   maxCrispInches: { width: number; height: number };
 }
 
+export interface FrameSizeSharpness {
+  sizeLabel: string;
+  effectiveDpi: number;
+  tier: SharpnessTier;
+}
+
+export function getCropSourceDimensions(
+  sourceWidth: number,
+  sourceHeight: number,
+  preset: RatioPreset,
+  orientation: Orientation,
+  adjustment: CropAdjustment
+): { cropW: number; cropH: number } {
+  const targetAspect = getOrientedAspect(preset, orientation);
+  const srcAspect = sourceWidth / Math.max(1, sourceHeight);
+  const zoom = Math.max(1, adjustment.zoom);
+
+  if (adjustment.fitMode === 'fit') {
+    return { cropW: sourceWidth / zoom, cropH: sourceHeight / zoom };
+  }
+  if (srcAspect > targetAspect) {
+    const cropH = sourceHeight / zoom;
+    return { cropW: cropH * targetAspect, cropH };
+  }
+  const cropW = sourceWidth / zoom;
+  return { cropW, cropH: cropW / targetAspect };
+}
+
+export function getExportPixelSize(
+  sourceWidth: number,
+  sourceHeight: number,
+  preset: RatioPreset,
+  orientation: Orientation,
+  adjustment: CropAdjustment,
+  preventUpscale: boolean,
+  dpi = 300
+): { width: number; height: number; wasCapped: boolean } {
+  const target = getTargetPixelSize(preset, orientation, dpi);
+  if (!preventUpscale) {
+    return { ...target, wasCapped: false };
+  }
+  const { cropW, cropH } = getCropSourceDimensions(
+    sourceWidth,
+    sourceHeight,
+    preset,
+    orientation,
+    adjustment
+  );
+  if (cropW >= target.width && cropH >= target.height) {
+    return { ...target, wasCapped: false };
+  }
+  const aspect = getOrientedAspect(preset, orientation);
+  const cappedW = Math.max(120, Math.min(target.width, Math.round(cropW)));
+  const cappedH = Math.max(120, Math.round(cappedW / aspect));
+  return { width: cappedW, height: cappedH, wasCapped: true };
+}
+
+function parseSizeInches(label: string): [number, number] | null {
+  // Handle ISO A-series like "A4 (8.3×11.7\")" or standard "8×10\""
+  const parens = label.match(/(\d+(?:\.\d+)?)\s*[×x]\s*(\d+(?:\.\d+)?)/);
+  if (!parens) return null;
+  const a = Number(parens[1]);
+  const b = Number(parens[2]);
+  return Number.isFinite(a) && Number.isFinite(b) && a > 0 && b > 0 ? [a, b] : null;
+}
+
+export function assessFrameSizes(
+  sourceWidth: number,
+  sourceHeight: number,
+  preset: RatioPreset,
+  orientation: Orientation,
+  adjustment: CropAdjustment
+): FrameSizeSharpness[] {
+  const { cropW, cropH } = getCropSourceDimensions(
+    sourceWidth,
+    sourceHeight,
+    preset,
+    orientation,
+    adjustment
+  );
+  const results: FrameSizeSharpness[] = [];
+  for (const label of preset.printSizesInches) {
+    const dims = parseSizeInches(label);
+    if (!dims) continue;
+    const wIn = orientation === 'portrait' ? dims[0] : dims[1];
+    const hIn = orientation === 'portrait' ? dims[1] : dims[0];
+    const effectiveDpi = Math.round(Math.min(cropW / wIn, cropH / hIn));
+    let tier: SharpnessTier = 'low';
+    if (effectiveDpi >= 300) tier = 'crisp';
+    else if (effectiveDpi >= 200) tier = 'good';
+    results.push({ sizeLabel: label, effectiveDpi, tier });
+  }
+  return results;
+}
+
 /**
  * Evaluates true print sharpness given source dimensions, target ratio/orientation, and zoom.
  */
@@ -149,23 +244,13 @@ export function assessPrintDpi(
   adjustment: CropAdjustment,
   targetDpi = 300
 ): DpiAssessment {
-  const targetAspect = getOrientedAspect(preset, orientation);
-  const srcAspect = sourceWidth / Math.max(1, sourceHeight);
-  const zoom = Math.max(1, adjustment.zoom);
-
-  let cropW: number;
-  let cropH: number;
-
-  if (adjustment.fitMode === 'fit') {
-    cropW = sourceWidth / zoom;
-    cropH = sourceHeight / zoom;
-  } else if (srcAspect > targetAspect) {
-    cropH = sourceHeight / zoom;
-    cropW = cropH * targetAspect;
-  } else {
-    cropW = sourceWidth / zoom;
-    cropH = cropW / targetAspect;
-  }
+  const { cropW, cropH } = getCropSourceDimensions(
+    sourceWidth,
+    sourceHeight,
+    preset,
+    orientation,
+    adjustment
+  );
 
   const target = getTargetPixelSize(preset, orientation, targetDpi);
   const [pw, ph] = preset.targetInches;

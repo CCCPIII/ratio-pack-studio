@@ -22,8 +22,8 @@ const NAV_LINKS: Array<{ key: NavKey; label: string; href: string }> = [
 
 export function SiteNavbar({ active }: { active: NavKey }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-zinc-200/90 bg-[#FAF9F6]/95 backdrop-blur">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+    <header className="sm:sticky sm:top-0 z-30 border-b border-zinc-200/90 bg-[#FAF9F6]/95 backdrop-blur">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 sm:py-3 sm:px-6">
         <a href="/" className="flex items-center gap-2.5 text-zinc-900 no-underline">
           <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#C84B31] text-white shadow-xs">
             <Frame className="h-5 w-5" />
@@ -143,7 +143,7 @@ export function SiteFooter() {
           </div>
         </div>
         <div className="mt-8 border-t border-zinc-300/70 pt-6 text-xs text-zinc-500">
-          © {new Date().getFullYear()} RatioPack Studio. Built for independent printmakers and digital art sellers.
+          © 2026 RatioPack Studio. Built for independent printmakers and digital art sellers.
         </div>
       </div>
     </footer>
